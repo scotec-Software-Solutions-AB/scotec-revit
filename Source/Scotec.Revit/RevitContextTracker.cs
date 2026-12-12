@@ -220,6 +220,41 @@ public static class RevitContextTracker
         return new Deactivator(kind);
     }
 
+    /// <summary>
+    ///     Activates the tracker for a DI scope that is bound to an explicitly supplied document.
+    /// </summary>
+    /// <returns>
+    ///     An <see cref="IDisposable" /> handle. Disposing it decrements the depth counter and restores the
+    ///     previous value of <see cref="CommandVariableName" />. Disposing more than once is safe.
+    /// </returns>
+    /// <remarks>
+    ///     The depth counter is incremented like for <see cref="RevitEntryPointKind.Handler" />, and
+    ///     <see cref="CommandVariableName" /> is cleared for the lifetime of the handle. Other add-ins that
+    ///     create a plain scope meanwhile are therefore classified as running inside a handler (no context)
+    ///     instead of a command (context bound to the active document).
+    ///     For exclusive use by the Scotec.Revit framework.
+    /// </remarks>
+    internal static IDisposable ActivateDocumentScope()
+    {
+        var commandWasActive = ReadCommandActive();
+        var handle = Activate(RevitEntryPointKind.Handler);
+
+        try
+        {
+            if (commandWasActive)
+            {
+                WriteCommandActive(false);
+            }
+        }
+        catch
+        {
+            handle.Dispose();
+            throw;
+        }
+
+        return new DocumentScopeDeactivator(handle, commandWasActive);
+    }
+
     // ── Env-var encoding helpers ─────────────────────────────────────────────
 
     /// <summary>
@@ -264,6 +299,47 @@ public static class RevitContextTracker
     }
 
     // ── Deactivator ──────────────────────────────────────────────────────────
+
+    /// <summary>
+    ///     Releases the handle returned by <see cref="Activate" /> and restores the Command flag that was
+    ///     masked by <see cref="ActivateDocumentScope" />.
+    /// </summary>
+    private sealed class DocumentScopeDeactivator : IDisposable
+    {
+        private readonly bool _commandWasActive;
+        private readonly IDisposable _handle;
+        private int _disposed;
+
+        internal DocumentScopeDeactivator(IDisposable handle, bool commandWasActive)
+        {
+            _handle = handle;
+            _commandWasActive = commandWasActive;
+        }
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            {
+                return;
+            }
+
+            _handle.Dispose();
+
+            if (!_commandWasActive)
+            {
+                return;
+            }
+
+            try
+            {
+                WriteCommandActive(true);
+            }
+            catch
+            {
+                // Same rationale as Deactivator.Dispose: never disrupt the caller's control flow.
+            }
+        }
+    }
 
     /// <summary>
     ///     Decrements the depth counter in <see cref="VariableName" /> when disposed,

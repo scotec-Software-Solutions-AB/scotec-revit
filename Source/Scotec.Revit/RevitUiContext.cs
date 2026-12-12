@@ -74,6 +74,28 @@ internal sealed class RevitUiContext : RevitContext, IRevitUiContext
     }
 
     /// <summary>
+    ///     Initializes a new instance bound to an explicitly supplied <see cref="Autodesk.Revit.UI.UIDocument" />
+    ///     instead of the active one.
+    /// </summary>
+    /// <param name="uiApplication">The Revit UI application. Must not be <see langword="null" />.</param>
+    /// <param name="uiDocument">The UI document to bind to. Must not be <see langword="null" />.</param>
+    /// <exception cref="System.ArgumentNullException">
+    ///     Thrown when <paramref name="uiApplication" /> or <paramref name="uiDocument" /> is <see langword="null" />.
+    /// </exception>
+    /// <remarks>
+    ///     <see cref="UiApplication" /> does not read <see cref="Autodesk.Revit.UI.UIApplication.ActiveUIDocument" />.
+    ///     The caller is responsible for supplying a UI document that matches the intended document.
+    /// </remarks>
+    public RevitUiContext(UIApplication uiApplication, UIDocument uiDocument)
+        : base((uiApplication ?? throw new ArgumentNullException(nameof(uiApplication))).Application)
+    {
+        ArgumentNullException.ThrowIfNull(uiDocument);
+        UiApplication = uiApplication;
+        Document = uiDocument.Document;
+        UiDocument = uiDocument;
+    }
+
+    /// <summary>
     ///     Gets the Revit UI application captured at context creation.
     /// </summary>
     /// <exception cref="ObjectDisposedException">

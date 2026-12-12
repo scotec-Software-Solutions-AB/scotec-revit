@@ -228,6 +228,10 @@ a plain scope with no `IRevitContext`. This is intentional. The document being p
 identified by the event arguments passed to that specific handler, not by `ActiveUIDocument`. The
 framework has no way to reach across add-in A's scope and retrieve that document.
 
+> If add-in B is built on a Scotec.Revit version that provides `IRevitDocumentScopeFactory`,
+> prefer [Explicit-Document Scopes](#explicit-document-scopes-irevitdocumentscopefactory): once
+> add-in B has resolved the `Document`, it can create a scope bound to exactly that document.
+
 In either case, the approach is the same: add-in A includes the document's path in the signal
 payload, and add-in B uses that path to resolve the correct `Document` object independently.
 `Document.PathName` is a stable, process-unique identifier for open documents and is safe to
@@ -361,6 +365,74 @@ public void OnWorkRequested(WorkRequest request)
 	// Use document directly.
 }
 ```
+
+---
+
+## Explicit-Document Scopes (`IRevitDocumentScopeFactory`)
+
+`IRevitScopeFactory.CreateScope()` decides on its own which context to provide. For a document
+that is known explicitly (for example one that was resolved from a signal payload, or a
+`DocumentSaved` event for a non-active document) use `IRevitDocumentScopeFactory` instead. It
+never consults the active document.
+
+`IRevitDocumentScopeFactory` is registered together with `IRevitScopeFactory` by
+`AddRevitScopeFactory()` (opt-in, see above) and is resolvable in every scope of the add-in.
+
+```csharp
+public void OnWorkRequested(Document document, IRevitDocumentScopeFactory scopeFactory)
+{
+	// Must run on the Revit thread inside a valid Revit API context.
+	using var scope = scopeFactory.CreateScope(document);
+
+	var service = scope.ServiceProvider.GetRequiredService<IMyDocumentService>();
+	service.Execute(); // IRevitContext.Document is exactly 'document'.
+}
+```
+
+### Contract
+
+- **The factory does not create a Revit API context.** The caller must already be on the Revit
+  thread inside a valid API context (a command, an event handler, an external event, ...). The
+  factory only binds a DI scope to the supplied `Document` and never switches threads.
+- `IRevitContext.Document` is always the supplied document. A `null` document results in an
+  `ArgumentNullException`, an invalid document (`IsValidObject == false`) in an
+  `ArgumentException`.
+- The scope is created from the add-in's root container. Contexts of any outer scope (possibly
+  for another document) are therefore never inherited; a nested scope for another document
+  shadows the outer one for its own lifetime only.
+- `RevitDocumentScopeOptions.ConfigureServices` registers additional services in the new scope.
+- The scope must be disposed on the thread that created it, and no `await` may span it. The
+  context tracker is not async-flow-safe.
+
+### UI context
+
+`RevitDocumentScopeOptions.UiContext` (`RevitUiContextPolicy`) controls `IRevitUiContext`:
+
+| Policy | Behavior |
+|---|---|
+| `Never` (default) | Only `IRevitContext` is provided. |
+| `IfAvailable` | `IRevitUiContext` is also provided when possible, otherwise it is silently omitted. |
+| `Required` | Like `IfAvailable`, but an `InvalidOperationException` is thrown when it cannot be provided. |
+
+`IRevitUiContext` can only be provided if the add-in is a UI add-in (`IGlobalRevitUiContext` is
+registered) **and** the requested document is the active document of the UI application.
+`UiDocument` and `ActiveView` must describe the same document as `IRevitContext.Document`, so no
+`UIDocument` is ever created for a non-active document.
+
+### Interaction with other add-ins
+
+While an explicit-document scope is alive, `RevitContextTracker.IsActive` is `true` and
+`IsCommandActive` is `false` (even if the surrounding entry point is a command). A plain
+`IRevitScopeFactory.CreateScope()` of *another* add-in called from inside the scope therefore ends
+up in branch 4b (no context) instead of binding the active document in branch 4a. The tracker
+state is restored when the scope is disposed.
+
+### Context-free scopes
+
+`CreateContextFreeScope(configure)` creates a child scope without any Revit context and without
+consulting the tracker. Use it for infrastructure code (for example a long-lived host scope for
+an IPC server on a background thread) that must not accidentally bind to the active document.
+`IRevitContext` is not resolvable in such a scope.
 
 ---
 
