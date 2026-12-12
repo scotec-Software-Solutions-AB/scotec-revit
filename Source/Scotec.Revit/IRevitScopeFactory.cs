@@ -69,8 +69,8 @@ namespace Scotec.Revit;
 ///         </item>
 ///     </list>
 ///     <para>
-///         This factory is registered automatically by <see cref="RevitApp" /> and
-///         <see cref="RevitDbApp" />. No manual call to <c>AddRevitScopeFactory()</c> is required.
+///         This factory is not registered by default. Call <c>AddRevitScopeFactory()</c> in
+///         <c>OnConfigure</c> to opt in.
 ///         The returned <see cref="IServiceScope" /> is owned by the caller and must be disposed
 ///         when the operation is complete.
 ///     </para>

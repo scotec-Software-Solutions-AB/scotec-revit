@@ -3,6 +3,7 @@
 // This file is licensed to you under the MIT license.
 
 using System;
+using Autodesk.Revit.DB;
 using Autofac;
 using Autofac.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection;
@@ -15,7 +16,7 @@ namespace Scotec.Revit;
 /// <remarks>
 ///     Registered as a scoped service so that Autofac injects the <see cref="ILifetimeScope" />
 ///     and <see cref="IServiceProvider" /> of the <em>current</em> scope at resolution time.
-///     <see cref="CreateScope" /> applies the following decision tree on every call:
+///     <see cref="CreateScope(Action{IServiceCollection})" /> applies the following decision tree on every call:
 ///     <list type="number">
 ///         <item>
 ///             <strong><see cref="RevitContextTracker.IsActive" /> is <see langword="false" /></strong>
@@ -67,8 +68,13 @@ namespace Scotec.Revit;
 ///             scope is returned with no context objects.
 ///         </item>
 ///     </list>
+///     <para>
+///         The class also implements <see cref="IRevitDocumentScopeFactory" />. Its methods do not use the
+///         decision tree above: <see cref="CreateScope(Document, RevitDocumentScopeOptions)" /> always binds the
+///         scope to the supplied document, and <see cref="CreateContextFreeScope" /> never registers a context.
+///     </para>
 /// </remarks>
-internal sealed class RevitScopeFactory : IRevitScopeFactory
+internal sealed class RevitScopeFactory : IRevitScopeFactory, IRevitDocumentScopeFactory
 {
     private readonly IServiceProvider _serviceProvider;
     private readonly ILifetimeScope _root;
@@ -174,6 +180,140 @@ internal sealed class RevitScopeFactory : IRevitScopeFactory
         return new RevitServiceScope(OpenScope(configure));
     }
 
+    /// <inheritdoc />
+    public IServiceScope CreateScope(Document document, RevitDocumentScopeOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        if (!document.IsValidObject)
+        {
+            throw new ArgumentException("The Revit document is no longer valid.", nameof(document));
+        }
+
+        var policy = options?.UiContext ?? RevitUiContextPolicy.Never;
+        var context = CreateDocumentContext(document, policy);
+
+        IDisposable? trackerHandle = null;
+        ILifetimeScope? lifetimeScope = null;
+        try
+        {
+            trackerHandle = RevitContextTracker.ActivateDocumentScope();
+
+            // Start from the root container, like the entry points do, so that no context of an outer scope
+            // (possibly for another document) is inherited. A nested scope shadows nothing it does not replace.
+            lifetimeScope = GetRootScope().BeginLifetimeScope(builder =>
+            {
+                builder.RegisterInstance(context).As<IRevitContext>().OwnedByLifetimeScope();
+                if (context is RevitUiContext)
+                {
+                    // Same instance — ExternallyOwned prevents a second Dispose call.
+                    builder.RegisterInstance(context).As<IRevitUiContext>().ExternallyOwned();
+                }
+
+                PopulateServices(builder, options?.ConfigureServices);
+            });
+
+            return new RevitServiceScope(lifetimeScope, trackerHandle);
+        }
+        catch
+        {
+            // Order matters: scope first, then the tracker. Dispose of the context is idempotent.
+            try
+            {
+                lifetimeScope?.Dispose();
+                context.Dispose();
+            }
+            finally
+            {
+                trackerHandle?.Dispose();
+            }
+
+            throw;
+        }
+    }
+
+    /// <inheritdoc />
+    public IServiceScope CreateContextFreeScope(Action<IServiceCollection>? configure = null)
+        => new RevitServiceScope(OpenScope(configure));
+
+    /// <summary>
+    ///     Creates the context object for an explicit-document scope according to <paramref name="policy" />.
+    /// </summary>
+    /// <returns>
+    ///     A <see cref="RevitUiContext" /> when the policy requests it and all preconditions hold;
+    ///     otherwise a <see cref="RevitContext" /> bound to <paramref name="document" />.
+    /// </returns>
+    private RevitContext CreateDocumentContext(Document document, RevitUiContextPolicy policy)
+    {
+        if (policy == RevitUiContextPolicy.Never)
+        {
+            return new RevitContext(document);
+        }
+
+        var uiContext = TryCreateUiContext(document, out var reason);
+        if (uiContext is not null)
+        {
+            return uiContext;
+        }
+
+        if (policy == RevitUiContextPolicy.Required)
+        {
+            throw new InvalidOperationException(
+                $"An {nameof(IRevitUiContext)} cannot be provided for document '{document.Title}': {reason}");
+        }
+
+        return new RevitContext(document);
+    }
+
+    /// <summary>
+    ///     Creates a <see cref="RevitUiContext" /> for <paramref name="document" /> only when it is the active document.
+    /// </summary>
+    private RevitUiContext? TryCreateUiContext(Document document, out string? reason)
+    {
+        var uiGlobalContext = _serviceProvider.GetService<IGlobalRevitUiContext>();
+        if (uiGlobalContext is null)
+        {
+            reason = "the add-in is not a UI add-in (IGlobalRevitUiContext is not registered).";
+            return null;
+        }
+
+        var uiApplication = uiGlobalContext.UiApplication;
+        var activeUiDocument = uiApplication.ActiveUIDocument;
+        if (activeUiDocument is null)
+        {
+            reason = "there is no active UI document.";
+            return null;
+        }
+
+        if (!IsSameDocument(document, activeUiDocument.Document))
+        {
+            reason = "the document is not the active document.";
+            return null;
+        }
+
+        reason = null;
+        return new RevitUiContext(uiApplication, activeUiDocument);
+    }
+
+    /// <summary>
+    ///     Determines whether both references denote the same open Revit document.
+    /// </summary>
+    /// <remarks>
+    ///     Uses Revit's document equality semantics, which identify the
+    ///     underlying document regardless of whether the managed wrapper
+    ///     instances are identical.
+    /// </remarks>
+    private static bool IsSameDocument(Document requested, Document? candidate)
+    {
+        return requested.IsValidObject
+               && candidate is { IsValidObject: true }
+               && requested.Equals(candidate);
+    }
+    /// <summary>
+    ///     Returns the add-in's root lifetime scope, which is where all entry points start their scopes.
+    /// </summary>
+    private static ILifetimeScope GetRootScope()
+        => RevitAppBase.GetServiceProvider().GetAutofacRoot();
+
     /// <summary>
     ///     Explicit implementation of <see cref="IServiceScopeFactory.CreateScope" /> so that
     ///     <see cref="IRevitScopeFactory" /> is a drop-in replacement for
@@ -213,15 +353,28 @@ internal sealed class RevitScopeFactory : IRevitScopeFactory
     private sealed class RevitServiceScope : IServiceScope
     {
         private readonly ILifetimeScope _lifetimeScope;
+        private readonly IDisposable? _trackerHandle;
 
-        internal RevitServiceScope(ILifetimeScope lifetimeScope)
+        internal RevitServiceScope(ILifetimeScope lifetimeScope, IDisposable? trackerHandle = null)
         {
             _lifetimeScope = lifetimeScope;
+            _trackerHandle = trackerHandle;
             ServiceProvider = lifetimeScope.Resolve<IServiceProvider>();
         }
 
         public IServiceProvider ServiceProvider { get; }
 
-        public void Dispose() => _lifetimeScope.Dispose();
+        public void Dispose()
+        {
+            // The tracker handle must be released even when disposing the scope throws.
+            try
+            {
+                _lifetimeScope.Dispose();
+            }
+            finally
+            {
+                _trackerHandle?.Dispose();
+            }
+        }
     }
 }
