@@ -93,6 +93,10 @@ public static class RevitTaskServiceExtensions
     ///     from <see cref="Microsoft.Extensions.Options.IOptions{TOptions}" />, so they can be configured with
     ///     <c>services.Configure&lt;RevitTaskDispatcherOptions&gt;(...)</c>, configuration binding or the overload that takes a callback.
     ///     <para>
+    ///         <see cref="Scotec.Revit.IRevitTaskDispatcher{TService}" /> is registered as an open generic that delegates to
+    ///         this dispatcher, so consumers can state the service they need on the Revit thread in their constructor.
+    ///     </para>
+    ///     <para>
     ///         Nothing is registered if a <see cref="Scotec.Revit.RevitTaskDispatcher" /> registration already exists.
     ///         The container owns the instance and disposes it when the host is disposed; <c>Dispose</c> can safely be called
     ///         more than once.
@@ -113,6 +117,7 @@ public static class RevitTaskServiceExtensions
                 null,
                 serviceProvider.GetService<ILoggerFactory>(),
                 serviceProvider.GetService<IOptions<RevitTaskDispatcherOptions>>()?.Value));
+        services.TryAddSingleton(typeof(IRevitTaskDispatcher<>), typeof(RevitTaskDispatcher<>));
 
         return services;
     }

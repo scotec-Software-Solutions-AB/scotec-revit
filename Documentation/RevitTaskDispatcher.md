@@ -14,6 +14,7 @@ thread, or from an external UI (such as WPF or WinForms).
 | **Direct** (`Func`/`Action`) | Simple callbacks that receive `IRevitUiContext` directly; no DI container required |
 | **DI-based** (`Delegate`) | Callbacks whose parameters are resolved automatically from the DI container |
 | **Typed DI** (`RunWith<TService>`) | Callbacks that receive one service, resolved in a new scope and checked at compile time |
+| **Injected typed DI** (`IRevitTaskDispatcher<TService>`) | Like typed DI, but the service is declared in the constructor of the consuming class |
 
 ## Understanding IExternalEventHandler and the Revit API Context
 
@@ -255,6 +256,24 @@ Things to keep in mind:
   scoped objects afterwards, and do not let the result reference them.
 - Errors are reported like for `Run` and `Post`: through the task (wrapped in `InvalidOperationException`) or, for
   `PostWith`, through the logger.
+
+### Declaring the Service in the Constructor with IRevitTaskDispatcher&lt;TService&gt;
+
+Injecting `RevitTaskDispatcher` hides which services a class uses on the Revit thread. Inject
+`IRevitTaskDispatcher<TService>` instead to state both needs in the constructor:
+
+```csharp
+public class ImportHandler(IRevitTaskDispatcher<IImportOperation> dispatcher)
+{
+    public Task HandleAsync() => dispatcher.Run(operation => operation.Execute());
+}
+```
+
+`IRevitTaskDispatcher<TService>` offers `Run`, `Run<TResult>` and `Post` with the same optional `configureServices`
+parameter. It is registered as an open generic singleton by `AddRevitTaskDispatcher()` and delegates to the shared
+`RevitTaskDispatcher`, so no additional external event or queue is created. The service is still resolved per call, in a
+new scope on the Revit thread, and the rules above apply. One injected dispatcher covers one service; inject several
+or use `Run` with a `Delegate` if a class needs more.
 
 
 ## Threading and Context
