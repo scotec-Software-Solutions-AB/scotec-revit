@@ -202,6 +202,45 @@ using var scope = _scopeFactory.CreateScope(services =>
 var operation = scope.ServiceProvider.GetRequiredService<IMyOperation>();
 ```
 
+### Resolving a service without a service locator
+
+Instead of resolving from `scope.ServiceProvider`, use `CreateScopedService<TService>()`. It creates the
+scope, resolves `TService` from it and returns a `ScopedService<TService>` lease. Disposing the lease
+disposes the scope.
+
+```csharp
+using var lease = _scopeFactory.CreateScopedService<IMyOperation>(services =>
+{
+	services.AddTransient<IMyOperation, MyOperation>();
+});
+lease.Value.Execute();
+```
+
+If resolving the service fails, the scope is disposed before the exception is rethrown. Only
+`TService` and its scoped or transient dependencies live in the new scope; singletons are resolved from
+the root container. The same threading rules as for the scope apply (no `await` spanning the lease).
+
+#### Making the dependency visible: `IScopedServiceFactory<TService>`
+
+Injecting `IRevitScopeFactory` into a class hides which service it creates. When a class needs a fresh
+scoped instance of one specific service, inject `IScopedServiceFactory<TService>` instead.
+`AddRevitScopeFactory()` registers it as an open generic.
+
+```csharp
+public class ImportHandler(IScopedServiceFactory<IImportOperation> operations)
+{
+	public void Handle()
+	{
+		using var operation = operations.Create();
+		operation.Value.Run();
+	}
+}
+```
+
+The factory delegates to `IRevitScopeFactory.CreateScopedService<TService>()`, so the same rules apply.
+It has a scoped lifetime so that it sees the Revit context of the scope it is resolved in; it holds no
+scope itself.
+
 ---
 
 ## How the Factory Decides What to Create
@@ -389,6 +428,13 @@ public void OnWorkRequested(Document document, IRevitDocumentScopeFactory scopeF
 }
 ```
 
+The same pattern is available for explicit-document scopes:
+
+```csharp
+using var lease = scopeFactory.CreateScopedService<IMyDocumentService>(document);
+lease.Value.Execute();
+```
+
 ### Contract
 
 - **The factory does not create a Revit API context.** The caller must already be on the Revit
@@ -427,12 +473,14 @@ While an explicit-document scope is alive, `RevitContextTracker.IsActive` is `tr
 up in branch 4b (no context) instead of binding the active document in branch 4a. The tracker
 state is restored when the scope is disposed.
 
-### Context-free scopes
+### Context-free scopes (`IRevitContextFreeScopeFactory`)
 
-`CreateContextFreeScope(configure)` creates a child scope without any Revit context and without
-consulting the tracker. Use it for infrastructure code (for example a long-lived host scope for
+`IRevitContextFreeScopeFactory.CreateScope(configure)` creates a child scope without any Revit context
+and without consulting the tracker. It is registered together with `IRevitScopeFactory` by
+`AddRevitScopeFactory()`. Use it for infrastructure code (for example a long-lived host scope for
 an IPC server on a background thread) that must not accidentally bind to the active document.
-`IRevitContext` is not resolvable in such a scope.
+`IRevitContext` is not resolvable in such a scope unless the scope the factory was resolved from already
+provides it. `CreateScopedService<TService>(configure)` is the corresponding one-step variant.
 
 ---
 
