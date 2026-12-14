@@ -90,4 +90,32 @@ public interface IRevitScopeFactory : IServiceScopeFactory
     ///     A new <see cref="IServiceScope" />. The caller is responsible for disposing the scope.
     /// </returns>
     IServiceScope CreateScope(Action<IServiceCollection>? configure = null);
+
+    /// <summary>
+    ///     Creates a scope with <see cref="CreateScope" /> and resolves <typeparamref name="TService" /> from it,
+    ///     so that consumers do not need to use the scope's <see cref="IServiceProvider" /> as a service locator.
+    /// </summary>
+    /// <typeparam name="TService">The service to resolve.</typeparam>
+    /// <param name="configure">
+    ///     An optional callback to register additional services into the scope before the service is resolved.
+    /// </param>
+    /// <returns>
+    ///     A <see cref="ScopedService{TService}" /> that owns the scope. The caller must dispose it when the
+    ///     operation is complete.
+    /// </returns>
+    /// <exception cref="System.InvalidOperationException">
+    ///     Thrown when <typeparamref name="TService" /> is not registered.
+    /// </exception>
+    /// <remarks>
+    ///     <para>
+    ///         The context rules of <see cref="CreateScope" /> apply. Only <typeparamref name="TService" /> and its
+    ///         scoped or transient dependencies live in the new scope; a singleton is resolved from the root
+    ///         container. If resolving fails, the scope is disposed before the exception is propagated.
+    ///     </para>
+    ///     <para>
+    ///         Dispose the returned lease on the same thread and do not let an <c>await</c> span its lifetime.
+    ///     </para>
+    /// </remarks>
+    ScopedService<TService> CreateScopedService<TService>(Action<IServiceCollection>? configure = null)
+        where TService : notnull;
 }

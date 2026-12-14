@@ -71,7 +71,7 @@ namespace Scotec.Revit;
 ///     <para>
 ///         The class also implements <see cref="IRevitDocumentScopeFactory" />. Its methods do not use the
 ///         decision tree above: <see cref="CreateScope(Document, RevitDocumentScopeOptions)" /> always binds the
-///         scope to the supplied document, and <see cref="CreateContextFreeScope" /> never registers a context.
+///         scope to the supplied document. Context-free scopes are provided by <see cref="IRevitContextFreeScopeFactory" />.
 ///     </para>
 /// </remarks>
 internal sealed class RevitScopeFactory : IRevitScopeFactory, IRevitDocumentScopeFactory
@@ -232,8 +232,32 @@ internal sealed class RevitScopeFactory : IRevitScopeFactory, IRevitDocumentScop
     }
 
     /// <inheritdoc />
-    public IServiceScope CreateContextFreeScope(Action<IServiceCollection>? configure = null)
-        => new RevitServiceScope(OpenScope(configure));
+    public ScopedService<TService> CreateScopedService<TService>(Action<IServiceCollection>? configure = null)
+        where TService : notnull
+        => Resolve<TService>(CreateScope(configure));
+
+    /// <inheritdoc />
+    public ScopedService<TService> CreateScopedService<TService>(Document document, RevitDocumentScopeOptions? options = null)
+        where TService : notnull
+        => Resolve<TService>(CreateScope(document, options));
+
+    /// <summary>
+    ///     Resolves <typeparamref name="TService" /> from <paramref name="scope" /> and wraps both in a lease.
+    ///     The scope is disposed if resolving fails, which also releases the context tracker handle it may hold.
+    /// </summary>
+    internal static ScopedService<TService> Resolve<TService>(IServiceScope scope)
+        where TService : notnull
+    {
+        try
+        {
+            return new ScopedService<TService>(scope, scope.ServiceProvider.GetRequiredService<TService>());
+        }
+        catch
+        {
+            scope.Dispose();
+            throw;
+        }
+    }
 
     /// <summary>
     ///     Creates the context object for an explicit-document scope according to <paramref name="policy" />.
@@ -350,7 +374,7 @@ internal sealed class RevitScopeFactory : IRevitScopeFactory, IRevitDocumentScop
     ///     which returns the Autofac-backed <see cref="IServiceProvider" /> already registered
     ///     for every child scope. Disposing this wrapper disposes the underlying lifetime scope.
     /// </summary>
-    private sealed class RevitServiceScope : IServiceScope
+    internal sealed class RevitServiceScope : IServiceScope
     {
         private readonly ILifetimeScope _lifetimeScope;
         private readonly IDisposable? _trackerHandle;

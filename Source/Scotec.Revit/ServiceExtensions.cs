@@ -160,7 +160,9 @@ public static class RevitScopeFactoryServiceExtensions
 {
     /// <summary>
     ///     Registers <see cref="Scotec.Revit.RevitScopeFactory" /> as <see cref="Scotec.Revit.IRevitScopeFactory" />
-    ///     and <see cref="Scotec.Revit.IRevitDocumentScopeFactory" /> in the service collection.
+    ///     and <see cref="Scotec.Revit.IRevitDocumentScopeFactory" /> in the service collection, together with
+    ///     <see cref="Scotec.Revit.IRevitContextFreeScopeFactory" /> and the
+    ///     open generic <see cref="Scotec.Revit.IScopedServiceFactory{TService}" />.
     /// </summary>
     /// <remarks>
     ///     Call this method in <c>OnConfigure</c> to opt in to Revit-aware scope creation. When
@@ -183,6 +185,8 @@ public static class RevitScopeFactoryServiceExtensions
             sp.GetRequiredService<IRevitScopeFactory>() as IRevitDocumentScopeFactory
             ?? throw new InvalidOperationException(
                 $"The registered {nameof(IRevitScopeFactory)} does not implement {nameof(IRevitDocumentScopeFactory)}."));
+        services.TryAddScoped<IRevitContextFreeScopeFactory, RevitContextFreeScopeFactory>();
+        services.TryAddScoped(typeof(IScopedServiceFactory<>), typeof(ScopedServiceFactory<>));
 
         return services;
     }
