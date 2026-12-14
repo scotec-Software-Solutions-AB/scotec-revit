@@ -377,6 +377,127 @@ public abstract class RevitTaskDispatcherBase : IExternalEventHandler, IDisposab
     }
 
     /// <summary>
+    ///     Executes an action inside the Revit API context. The service <typeparamref name="TService" /> is resolved from a
+    ///     new scope that is opened inside the Revit API context and disposed after the action has returned.
+    /// </summary>
+    /// <typeparam name="TService">The service to resolve from the scope.</typeparam>
+    /// <param name="action">The action that receives the resolved service. It must complete synchronously.</param>
+    /// <param name="configureServices">
+    ///     An optional callback to register additional services into the scope before the service is resolved.
+    /// </param>
+    /// <returns>A <see cref="Task" /> representing the asynchronous operation.</returns>
+    /// <remarks>
+    ///     In contrast to <see cref="IRevitScopeFactory" />, which must be used from code that already runs in a Revit API
+    ///     context, the scope is created by the dispatcher inside the external event. The service is resolved on the Revit
+    ///     thread, not at call time. The scope also provides <see cref="IRevitUiContext" /> and <see cref="IRevitContext" />.
+    ///     The scope is disposed when <paramref name="action" /> returns, so the service and other scoped objects must
+    ///     not be used afterwards; do not start work inside the action that outlives it.
+    /// </remarks>
+    /// <exception cref="System.ArgumentNullException">Thrown if <paramref name="action" /> is <c>null</c>.</exception>
+    /// <exception cref="System.ObjectDisposedException">Thrown (through the task) if the dispatcher has been disposed.</exception>
+    /// <exception cref="System.InvalidOperationException">
+    ///     Thrown (through the task) if the service cannot be resolved, <paramref name="action" /> fails or Revit does not
+    ///     accept the external event request.
+    /// </exception>
+    public async Task RunWith<TService>(Action<TService> action, Action<IServiceCollection>? configureServices = null)
+        where TService : notnull
+    {
+        ArgumentNullException.ThrowIfNull(action);
+
+        await Enqueue(CreateServiceFunction<TService>(
+                          service =>
+                          {
+                              action(service);
+                              return null;
+                          },
+                          configureServices));
+    }
+
+    /// <summary>
+    ///     Executes a function inside the Revit API context and returns its result. The service
+    ///     <typeparamref name="TService" /> is resolved from a new scope that is opened inside the Revit API context and
+    ///     disposed after the function has returned.
+    /// </summary>
+    /// <typeparam name="TService">The service to resolve from the scope.</typeparam>
+    /// <typeparam name="TResult">The type of the result returned by the function.</typeparam>
+    /// <param name="action">The function that receives the resolved service. It must complete synchronously.</param>
+    /// <param name="configureServices">
+    ///     An optional callback to register additional services into the scope before the service is resolved.
+    /// </param>
+    /// <returns>A <see cref="Task{TResult}" /> containing the function's return value.</returns>
+    /// <remarks>
+    ///     See <see cref="RunWith{TService}(Action{TService}, Action{IServiceCollection})" /> for the scope and lifetime
+    ///     rules. The result must not reference scoped objects, because the scope is disposed before the task completes.
+    /// </remarks>
+    /// <exception cref="System.ArgumentNullException">Thrown if <paramref name="action" /> is <c>null</c>.</exception>
+    /// <exception cref="System.ObjectDisposedException">Thrown (through the task) if the dispatcher has been disposed.</exception>
+    /// <exception cref="System.InvalidOperationException">
+    ///     Thrown (through the task) if the service cannot be resolved, <paramref name="action" /> fails or Revit does not
+    ///     accept the external event request.
+    /// </exception>
+    public async Task<TResult> RunWith<TService, TResult>(Func<TService, TResult> action, Action<IServiceCollection>? configureServices = null)
+        where TService : notnull
+    {
+        ArgumentNullException.ThrowIfNull(action);
+
+        var result = await Enqueue(CreateServiceFunction<TService>(service => action(service), configureServices));
+
+        return (TResult)result!;
+    }
+
+    /// <summary>
+    ///     Schedules an action to run inside the Revit API context without waiting for its completion (fire and forget).
+    ///     The service <typeparamref name="TService" /> is resolved from a new scope that is opened inside the Revit API
+    ///     context and disposed after the action has returned.
+    /// </summary>
+    /// <typeparam name="TService">The service to resolve from the scope.</typeparam>
+    /// <param name="action">The action that receives the resolved service. It must complete synchronously.</param>
+    /// <param name="configureServices">
+    ///     An optional callback to register additional services into the scope before the service is resolved.
+    /// </param>
+    /// <remarks>
+    ///     The method returns immediately and never blocks the caller. Exceptions, including a failed service resolution,
+    ///     cannot be observed by the caller and are logged instead. See
+    ///     <see cref="RunWith{TService}(Action{TService}, Action{IServiceCollection})" /> for the scope and lifetime rules.
+    /// </remarks>
+    /// <exception cref="System.ArgumentNullException">Thrown if <paramref name="action" /> is <c>null</c>.</exception>
+    /// <exception cref="System.ObjectDisposedException">Thrown if the dispatcher has been disposed.</exception>
+    /// <exception cref="System.InvalidOperationException">Thrown if Revit denied the external event request.</exception>
+    public void PostWith<TService>(Action<TService> action, Action<IServiceCollection>? configureServices = null)
+        where TService : notnull
+    {
+        ArgumentNullException.ThrowIfNull(action);
+
+        Submit(new Request(
+                   CreateServiceFunction<TService>(
+                       service =>
+                       {
+                           action(service);
+                           return null;
+                       },
+                       configureServices),
+                   null));
+    }
+
+    /// <summary>
+    ///     Creates the function that resolves <typeparamref name="TService" /> from a scoped lifetime scope and invokes
+    ///     <paramref name="action" /> inside the Revit API context. The scope is disposed after the invocation.
+    /// </summary>
+    private static Func<IRevitUiContext, object?> CreateServiceFunction<TService>(
+        Func<TService, object?> action,
+        Action<IServiceCollection>? configureServices)
+        where TService : notnull
+    {
+        return context =>
+        {
+            using var scope = CreateLifetimeScope(context, configureServices);
+            var service = scope.Resolve<IServiceProvider>().GetRequiredService<TService>();
+
+            return action(service);
+        };
+    }
+
+    /// <summary>
     ///     Creates the function that resolves the delegate parameters from a scoped lifetime scope and invokes the delegate
     ///     inside the Revit API context. The scope is disposed after the invocation.
     /// </summary>
