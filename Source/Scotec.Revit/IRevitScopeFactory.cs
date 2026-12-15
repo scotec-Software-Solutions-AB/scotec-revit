@@ -74,6 +74,11 @@ namespace Scotec.Revit;
 ///         The returned <see cref="IServiceScope" /> is owned by the caller and must be disposed
 ///         when the operation is complete.
 ///     </para>
+///     <para>
+///         To obtain a single service from such a scope without using the scope's service provider as a service
+///         locator, use <see cref="CreateScopedService{TService}" />, which returns a disposable
+///         <see cref="ScopedService{TService}" />, or inject <see cref="IScopedServiceFactory{TService}" />.
+///     </para>
 /// </remarks>
 [PublicAPI]
 public interface IRevitScopeFactory : IServiceScopeFactory

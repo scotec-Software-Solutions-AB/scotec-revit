@@ -85,13 +85,15 @@ public static class RevitTaskServiceExtensions
     ///     Registers <see cref="Scotec.Revit.RevitTaskDispatcher" /> as a singleton in the service collection.
     /// </summary>
     /// <remarks>
-    ///     <see cref="Scotec.Revit.RevitTaskDispatcher" /> wraps a Revit <c>ExternalEvent</c> and marshals work onto the Revit
-    ///     API thread. Because <c>ExternalEvent</c> must be created inside a valid Revit API context, the instance is created
-    ///     eagerly during add-in startup: the framework resolves it right after the host has been built, before the add-in's
-    ///     startup method runs. It receives an optional <see cref="Microsoft.Extensions.Logging.ILoggerFactory" /> from the
-    ///     container to log failures of work scheduled with <c>Post</c>. Its <see cref="RevitTaskDispatcherOptions" /> are taken
-    ///     from <see cref="Microsoft.Extensions.Options.IOptions{TOptions}" />, so they can be configured with
-    ///     <c>services.Configure&lt;RevitTaskDispatcherOptions&gt;(...)</c>, configuration binding or the overload that takes a callback.
+    ///     <para>
+    ///         <see cref="Scotec.Revit.RevitTaskDispatcher" /> wraps a Revit <c>ExternalEvent</c> and marshals work onto the Revit
+    ///         API thread. Because <c>ExternalEvent</c> must be created inside a valid Revit API context, the instance is created
+    ///         eagerly during add-in startup: the framework resolves it right after the host has been built, before the add-in's
+    ///         startup method runs. It receives an optional <see cref="Microsoft.Extensions.Logging.ILoggerFactory" /> from the
+    ///         container to log failures of work scheduled with <c>Post</c>. Its <see cref="RevitTaskDispatcherOptions" /> are taken
+    ///         from <see cref="Microsoft.Extensions.Options.IOptions{TOptions}" />, so they can be configured with
+    ///         <c>services.Configure&lt;RevitTaskDispatcherOptions&gt;(...)</c>, configuration binding or the overload that takes a callback.
+    ///     </para>
     ///     <para>
     ///         <see cref="Scotec.Revit.IRevitTaskDispatcher{TService}" /> is registered as an open generic that delegates to
     ///         this dispatcher, so consumers can state the service they need on the Revit thread in their constructor.
@@ -176,6 +178,8 @@ public static class RevitScopeFactoryServiceExtensions
     ///     to <see cref="Scotec.Revit.RevitScopeFactory" />, which automatically manages
     ///     <see cref="Scotec.Revit.IRevitContext" /> registration based on the active entry point kind.
     ///     Add-ins that do not require cross-add-in context sharing do not need to call this method.
+    ///     All registrations have a scoped lifetime so that the factories observe the Revit context of the scope they
+    ///     are resolved in. A registration that already exists is not replaced.
     /// </remarks>
     /// <param name="services">The service collection to register into.</param>
     /// <returns>The same <see cref="Microsoft.Extensions.DependencyInjection.IServiceCollection" /> for chaining.</returns>

@@ -392,6 +392,8 @@ public abstract class RevitTaskDispatcherBase : IExternalEventHandler, IDisposab
     ///     thread, not at call time. The scope also provides <see cref="IRevitUiContext" /> and <see cref="IRevitContext" />.
     ///     The scope is disposed when <paramref name="action" /> returns, so the service and other scoped objects must
     ///     not be used afterwards; do not start work inside the action that outlives it.
+    ///     Consumers that want to declare the service as a constructor dependency can inject
+    ///     <see cref="IRevitTaskDispatcher{TService}" /> instead.
     /// </remarks>
     /// <exception cref="System.ArgumentNullException">Thrown if <paramref name="action" /> is <c>null</c>.</exception>
     /// <exception cref="System.ObjectDisposedException">Thrown (through the task) if the dispatcher has been disposed.</exception>
