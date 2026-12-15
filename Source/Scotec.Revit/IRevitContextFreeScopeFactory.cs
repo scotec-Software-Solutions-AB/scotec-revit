@@ -21,7 +21,8 @@ namespace Scotec.Revit;
 ///     <para>
 ///         A scope is a child of the scope this factory was resolved from. It only sees
 ///         <see cref="IRevitContext" /> / <see cref="IRevitUiContext" /> if that scope already provides them.
-///         Resolve this factory from the add-in's root provider to get a scope without any context.
+///         The factory is registered with a scoped lifetime, so resolve it from a scope that has no Revit context
+///         (for example the add-in's root scope) to get a scope without any context.
 ///     </para>
 ///     <para>
 ///         Registered by <see cref="RevitScopeFactoryServiceExtensions.AddRevitScopeFactory" />.

@@ -21,7 +21,7 @@ A modern .NET library for building robust, testable, and maintainable Autodesk®
 - **RevitUpdater (Dynamic Model Updater):**  
   Base class for DMU add-ins with automatic registration, disposal, and DI injection per updater execution.
 - **Cross-Add-In Context:**  
-  `RevitContextTracker` and `IRevitScopeFactory` enable an add-in to obtain the correct Revit document context when responding to requests from other add-ins.
+  `RevitContextTracker` and `IRevitScopeFactory` enable an add-in to obtain the correct Revit document context when responding to requests from other add-ins. `CreateScopedService<TService>()` and `IScopedServiceFactory<TService>` resolve a service in such a scope without a service locator.
 
 ## Documentation
 
@@ -55,6 +55,7 @@ A comprehensive guide to the `RevitTaskDispatcher` class, including:
 
 - How to safely execute operations in the Revit API context using `IExternalEventHandler`
 - Usage patterns for both result-returning and void tasks
+- Typed services with `RunWith<TService>` / `PostWith<TService>` and the injectable `IRevitTaskDispatcher<TService>`
 - Threading, context, and error handling
 - Example integration with WPF and async/await
 
@@ -91,7 +92,7 @@ A guide to the `RevitCommandAvailability` base class for controlling ribbon comm
 
 A reference guide to all context interfaces provided by the framework, including:
 
-- Scoped interfaces: `IRevitContext` and `IRevitUiContext` — per command execution, event invocation, or `RevitTaskDispatcher.Run` call
+- Scoped interfaces: `IRevitContext` and `IRevitUiContext` — per command execution, event invocation, or `RevitTaskDispatcher.Run` / `RunWith` call
 - Singleton interfaces: `IGlobalRevitContext` and `IGlobalRevitUiContext` — available for the entire add-in lifetime
 - When and how each interface is registered across `RevitCommand`, `RevitEventHandler<>`, and `RevitTaskDispatcher`
 - Common mistakes to avoid
@@ -107,6 +108,8 @@ A guide to obtaining the correct Revit document context when responding to reque
 - Why cross-add-in context is non-trivial (isolated `AssemblyLoadContext`, no active `RevitCommand` entry point)
 - Using `RevitContextTracker` to track the active context
 - Using `IRevitScopeFactory` to create a DI scope with the correct context from outside a `RevitCommand`
+- Resolving a service in a new scope without a service locator (`CreateScopedService<TService>()`, `IScopedServiceFactory<TService>`)
+- Explicit-document and context-free scopes (`IRevitDocumentScopeFactory`, `IRevitContextFreeScopeFactory`)
 - Out-of-process channel and shared-context in-process communication patterns
 
 **See:** [RevitCrossAddinContext.md](Documentation/RevitCrossAddinContext.md)

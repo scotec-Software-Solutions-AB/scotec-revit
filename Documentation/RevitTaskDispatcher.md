@@ -7,7 +7,7 @@ schedule and run code that interacts with the Revit API, regardless of
 whether your calling code is on the Revit UI thread, a background
 thread, or from an external UI (such as WPF or WinForms).
 
-`RevitTaskDispatcher` supports two usage modes:
+`RevitTaskDispatcher` supports the following usage modes:
 
 | Mode | When to use |
 |---|---|
@@ -244,12 +244,15 @@ var count = await RevitTaskDispatcher.RunWith<IMyService, int>(service => servic
 RevitTaskDispatcher.PostWith<IMyService>(service => service.Refresh());
 ```
 
-An optional `configureServices` callback works as in the `Delegate` overloads.
+An optional `configureServices` callback works as in the `Delegate` overloads. Use `RunWith` when the callback needs
+exactly one service; use `Run` with a `Delegate` when it needs several services, `IRevitUiContext` or optional
+parameters.
 
 Things to keep in mind:
 
 - The scope is opened by the dispatcher **inside the Revit API context** and the service is resolved there, not at the
-  time of the call. This is the difference to `IRevitScopeFactory`, which must be used from code that already runs in a
+  time of the call. This is the difference to `IRevitScopeFactory` (see
+  [RevitCrossAddinContext.md](RevitCrossAddinContext.md)), which must be used from code that already runs in a
   Revit API context.
 - The scope also provides `IRevitUiContext` and `IRevitContext`.
 - The scope is disposed when the callback returns. The callback must be synchronous; do not use the service or other
@@ -257,7 +260,7 @@ Things to keep in mind:
 - Errors are reported like for `Run` and `Post`: through the task (wrapped in `InvalidOperationException`) or, for
   `PostWith`, through the logger.
 
-### Declaring the Service in the Constructor with IRevitTaskDispatcher&lt;TService&gt;
+### Declaring the Service in the Constructor with `IRevitTaskDispatcher<TService>`
 
 Injecting `RevitTaskDispatcher` hides which services a class uses on the Revit thread. Inject
 `IRevitTaskDispatcher<TService>` instead to state both needs in the constructor:
@@ -367,6 +370,11 @@ Use **DI mode** when:
 - Services registered via `RevitApp` / `RevitDbApp` need to be injected into the callback.
 - You want to keep the callback decoupled from `UIApplication`.
 - You need optional service injection.
+
+Use **typed DI** (`RunWith<TService>`, or `IRevitTaskDispatcher<TService>` injected in the constructor) when:
+
+- The callback needs exactly one service and you want compile-time checking instead of a `Delegate`.
+- You want the service dependency to be visible in the constructor of the consuming class.
 
 ### When a Singleton Makes Sense
 

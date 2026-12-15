@@ -15,9 +15,9 @@ namespace Scotec.Revit;
 /// <typeparam name="TService">The type of the resolved service.</typeparam>
 /// <remarks>
 ///     <para>
-///         Created by <see cref="IRevitScopeFactory.CreateScopedService{TService}" />,
-///         <see cref="IRevitDocumentScopeFactory" /> and <see cref="IRevitContextFreeScopeFactory" />. It lets
-///         consumers obtain a service that lives in
+///         Returned by <c>CreateScopedService</c> on <see cref="IRevitScopeFactory" />,
+///         <see cref="IRevitDocumentScopeFactory" /> and <see cref="IRevitContextFreeScopeFactory" />, and by
+///         <see cref="IScopedServiceFactory{TService}.Create" />. It lets consumers obtain a service that lives in
 ///         a new scope without resolving it from the scope's service provider themselves.
 ///     </para>
 ///     <para>

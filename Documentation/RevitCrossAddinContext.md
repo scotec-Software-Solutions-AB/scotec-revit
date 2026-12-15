@@ -473,7 +473,9 @@ While an explicit-document scope is alive, `RevitContextTracker.IsActive` is `tr
 up in branch 4b (no context) instead of binding the active document in branch 4a. The tracker
 state is restored when the scope is disposed.
 
-### Context-free scopes (`IRevitContextFreeScopeFactory`)
+---
+
+## Context-Free Scopes (`IRevitContextFreeScopeFactory`)
 
 `IRevitContextFreeScopeFactory.CreateScope(configure)` creates a child scope without any Revit context
 and without consulting the tracker. It is registered together with `IRevitScopeFactory` by
@@ -490,7 +492,9 @@ provides it. `CreateScopedService<TService>(configure)` is the corresponding one
   happen on any thread. However, any code that touches the Revit API must run on the Revit UI
   thread. If a signal arrives on a background thread, the Revit API work must be marshalled onto
   the Revit UI thread — for example via a `Dispatcher`. `IRevitScopeFactory` does not perform
-  any thread marshalling and must only be called from the Revit UI thread.
+  any thread marshalling and must only be called from the Revit UI thread. To marshal work and resolve a
+  service in a new scope in one step, use `RevitTaskDispatcher.RunWith<TService>` or
+  `IRevitTaskDispatcher<TService>` (see [RevitTaskDispatcher.md](RevitTaskDispatcher.md)).
 
 - **Assembly isolation is the default for modern Revit add-ins.** Each add-in runs in its own
   `AssemblyLoadContext`, which means direct in-process communication through shared interfaces,

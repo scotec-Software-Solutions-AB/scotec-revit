@@ -51,7 +51,7 @@ public interface IScopedServiceFactory<TService>
     ///     A lease holding the service. Dispose it to dispose the scope and all services created in it.
     /// </returns>
     /// <exception cref="System.InvalidOperationException">
-    ///     <typeparamref name="TService" /> is not registered, or no valid Revit context could be established.
+    ///     <typeparamref name="TService" /> is not registered.
     /// </exception>
     ScopedService<TService> Create(Action<IServiceCollection>? configure = null);
 }
