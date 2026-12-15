@@ -92,7 +92,7 @@ A guide to the `RevitCommandAvailability` base class for controlling ribbon comm
 
 A reference guide to all context interfaces provided by the framework, including:
 
-- Scoped interfaces: `IRevitContext` and `IRevitUiContext` — per command execution, event invocation, or `RevitTaskDispatcher.Run` call
+- Scoped interfaces: `IRevitContext` and `IRevitUiContext` — per command execution, event invocation, or `RevitTaskDispatcher.Run` / `RunWith` call
 - Singleton interfaces: `IGlobalRevitContext` and `IGlobalRevitUiContext` — available for the entire add-in lifetime
 - When and how each interface is registered across `RevitCommand`, `RevitEventHandler<>`, and `RevitTaskDispatcher`
 - Common mistakes to avoid

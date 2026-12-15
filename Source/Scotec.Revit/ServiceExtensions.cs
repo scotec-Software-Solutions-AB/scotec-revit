@@ -97,6 +97,7 @@ public static class RevitTaskServiceExtensions
     ///     <para>
     ///         <see cref="Scotec.Revit.IRevitTaskDispatcher{TService}" /> is registered as an open generic that delegates to
     ///         this dispatcher, so consumers can state the service they need on the Revit thread in their constructor.
+    ///         It is backed by the typed <c>RunWith</c> / <c>PostWith</c> methods of the dispatcher.
     ///     </para>
     ///     <para>
     ///         Nothing is registered if a <see cref="Scotec.Revit.RevitTaskDispatcher" /> registration already exists.
